@@ -1,4 +1,5 @@
 
+using Microsoft.EntityFrameworkCore;
 using PGBackend.Services;
 
 namespace PGBackend
@@ -16,8 +17,8 @@ namespace PGBackend
             builder.Services.AddOpenApi();
             builder.Services.AddHttpClient();
             builder.Services.AddLogging();
+            builder.Services.AddPooledDbContextFactory<GymDbContext>(options => options.UseNpgsql(builder.Configuration.GetConnectionString("PostgresDatabase")));
             builder.Services.AddHostedService<APIScanService>();
-
 
             var app = builder.Build();
 
@@ -30,7 +31,6 @@ namespace PGBackend
             app.UseHttpsRedirection();
 
             app.UseAuthorization();
-
 
             app.MapControllers();
 
