@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using PGBackend.Controllers;
@@ -32,7 +31,7 @@ namespace PGBackend.Tests.Controllers
         {
             var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, Entries));
 
-            var result = await controller.GetDaysData(GymId, Date, CancellationToken.None);
+            var result = await controller.GetDaysData(GymId, Date, TestContext.Current.CancellationToken);
 
             var ok = Assert.IsType<OkObjectResult>(result);
             Assert.Equal(Entries, Assert.IsAssignableFrom<IEnumerable<GymAttendanceEntry>>(ok.Value));
@@ -43,7 +42,7 @@ namespace PGBackend.Tests.Controllers
         {
             var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, []));
 
-            var result = await controller.GetDaysData(GymId, Date, CancellationToken.None);
+            var result = await controller.GetDaysData(GymId, Date, TestContext.Current.CancellationToken);
 
             Assert.IsType<NotFoundResult>(result);
         }
@@ -55,7 +54,7 @@ namespace PGBackend.Tests.Controllers
         {
             var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, Entries));
 
-            var result = await controller.GetDaysData(gymId, new DateOnly(year, month, day), CancellationToken.None);
+            var result = await controller.GetDaysData(gymId, new DateOnly(year, month, day), TestContext.Current.CancellationToken);
 
             Assert.IsType<NotFoundResult>(result);
         }
