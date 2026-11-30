@@ -1,1 +1,12 @@
 # BetterPGTracker
+
+A project to better display PureGym attendance data.
+
+## Motivation
+The data offered in the PureGym app is limited to a narrow window of hours and offers little detail and granularity.
+Seeking to address this, the BetterPGTracker project polls the (undocumented) PureGym API to gather live gym attendance data for each gym, store it in a Postgres backend, and re-graph it with enhanced definition.
+
+## Mechanism & Technology
+
+The mechanism is straightforward. A .NET background service periodically: grabs an auth token, fetches the current list of online gyms, and iterates through the list of gyms to obtain and store each gym's attendance data in a Postgres instance.
+A simple React app is then used to graph the data.
