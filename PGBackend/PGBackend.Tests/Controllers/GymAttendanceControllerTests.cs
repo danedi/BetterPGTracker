@@ -58,5 +58,18 @@ namespace PGBackend.Tests.Controllers
 
             Assert.IsType<NotFoundResult>(result);
         }
+
+        [Fact]
+        public async Task GetListOfGyms_ReturnsOkWithGyms()
+        {
+            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, Entries));
+
+            var result = await controller.GetListOfGyms(TestContext.Current.CancellationToken);
+
+            var ok = Assert.IsType<OkObjectResult>(result);
+            var gym = Assert.Single(Assert.IsAssignableFrom<IEnumerable<GymListResponse>>(ok.Value));
+            Assert.Equal(GymId, gym.Id);
+            Assert.Equal("Gym 42", gym.Name);
+        }
     }
 }
