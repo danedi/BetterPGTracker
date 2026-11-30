@@ -27,6 +27,19 @@ namespace PGBackend.Controllers
             return Ok(entries);
         }
 
+        [HttpGet("{gymId}/week")]
+        public async Task<IActionResult> GetWeeksData(int gymId, [FromQuery] DateOnly weekStart, CancellationToken cancellationToken)
+        {
+            var entries = await gymAttendanceRepository_.GetWeeksDataAsync(gymId, weekStart, cancellationToken);
+
+            if (entries == null || !entries.Any())
+            {
+                return NotFound();
+            }
+
+            return Ok(entries);
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetListOfGyms(CancellationToken cancellationToken)
         {
