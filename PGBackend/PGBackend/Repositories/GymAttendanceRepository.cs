@@ -23,5 +23,15 @@ namespace PGBackend.Repositories
             using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);
             return await dbContext.GymAttendanceEntries.Where(g => g.GymId == gymId && DateOnly.FromDateTime(g.LastRefreshed) >= weekStart && DateOnly.FromDateTime(g.LastRefreshed) < weekStart.AddDays(7)).ToListAsync();
         }
+
+        public async Task<IEnumerable<GymListResponse>> GetListOfGymsAsync(CancellationToken cancellationToken)
+        {
+            using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);
+            return await dbContext.GymAttendanceEntries
+                .GroupBy(g => new { g.GymId, g.GymName })
+                .Select(g => new GymListResponse{ Id = g.Key.GymId, Name = g.Key.GymName })
+                .OrderBy(g => g.Id)
+                .ToListAsync(cancellationToken);
+        }
     }
 }

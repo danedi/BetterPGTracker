@@ -1,11 +1,9 @@
-﻿using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using PGBackend.Models;
+﻿using Microsoft.AspNetCore.Mvc;
 using PGBackend.Repositories;
 
 namespace PGBackend.Controllers
 {
-    [Route("api/GymAttendance")]
+    [Route("api/gyms")]
     [ApiController]
     public class GymAttendanceController : ControllerBase
     {
@@ -29,5 +27,11 @@ namespace PGBackend.Controllers
             return Ok(entries);
         }
 
+        [HttpGet]
+        public async Task<IActionResult> GetListOfGyms(CancellationToken cancellationToken)
+        {
+            var gyms = await gymAttendanceRepository_.GetListOfGymsAsync(cancellationToken);
+            return Ok(gyms);
+        }
     }
 }

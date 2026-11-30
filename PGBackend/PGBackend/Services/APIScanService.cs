@@ -25,23 +25,37 @@ namespace PGBackend.Services
 
         protected override async Task ExecuteAsync(CancellationToken cancellationToken)
         {
+            try
+            {
+                await ScanLoop(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // App is shutting down; stop scanning quietly.
+                logger_.LogInformation("Cancellation Requested - Gym attendance scanning stopped");
+            }
+        }
+
+        private async Task ScanLoop(CancellationToken cancellationToken)
+        {
             GymListResponse[]? listOfGyms = null;
             while (!cancellationToken.IsCancellationRequested)
             {
-                await Task.Delay(10000);
+                await Task.Delay(10000, cancellationToken);
                 using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);
 
+                // NTD : Need to consider the case where the list of gyms is empty, and thus need to wait until we can get a valid list of gyms from the API.
                 while (DateTime.UtcNow > nextListScanDue_ || listOfGyms is null)
                 {
-                    await Task.Delay(5000);
+                    await Task.Delay(5000, cancellationToken);
                     logger_.LogInformation("Getting list of gyms");
-                    listOfGyms = await GetListOfGyms();
+                    listOfGyms = await GetListOfGyms(cancellationToken);
                     nextListScanDue_ = DateTime.UtcNow.AddDays(1);
                 }
 
                 foreach (var gym in listOfGyms)
                 {
-                    AttendanceResponse? attendanceResponse = await GetAttendance(gym.Id);
+                    AttendanceResponse? attendanceResponse = await GetAttendance(gym.Id, cancellationToken);
                     if (attendanceResponse is null)
                         break;
 
@@ -58,14 +72,14 @@ namespace PGBackend.Services
                     logger_.LogInformation($"Current attendance for {gym.Name}: {attendanceResponse.TotalPeopleInGym}");
                     
                     // Wait to avoid hitting API rate limits
-                    await Task.Delay(1000);
+                    await Task.Delay(1000, cancellationToken);
                 }
 
-                await dbContext.SaveChangesAsync();
+                await dbContext.SaveChangesAsync(cancellationToken);
             }
         }
 
-        private async Task<string> GetBearerToken()
+        private async Task<string> GetBearerToken(CancellationToken cancellationToken)
         {
             if (bearerToken_ is not null && DateTimeOffset.UtcNow < bearerTokenExpiresAt_.AddMinutes(-1))
                 return bearerToken_;
@@ -85,10 +99,10 @@ namespace PGBackend.Services
                 ["client_id"] = "ro.client"
             });
 
-            using var response = await httpClient.PostAsync("https://auth.puregym.com/connect/token", content);
+            using var response = await httpClient.PostAsync("https://auth.puregym.com/connect/token", content, cancellationToken);
             response.EnsureSuccessStatusCode();
 
-            TokenResponse tokenResponse = await response.Content.ReadFromJsonAsync<TokenResponse>()
+            TokenResponse tokenResponse = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken)
                 ?? throw new InvalidOperationException("The token endpoint returned an empty response.");
 
             bearerToken_ = tokenResponse.AccessToken;
@@ -96,7 +110,7 @@ namespace PGBackend.Services
             return bearerToken_;
         }
 
-        private async Task<AttendanceResponse?> GetAttendance(int gymID)
+        private async Task<AttendanceResponse?> GetAttendance(int gymID, CancellationToken cancellationToken)
         {
             string url = $"https://capi.puregym.com/api/v2/gymSessions/gym?gymId={gymID}";
             HttpClient httpClient = httpClientFactory_.CreateClient();
@@ -104,13 +118,13 @@ namespace PGBackend.Services
             try
             {
                 var request = new HttpRequestMessage(HttpMethod.Get, url);
-                request.Headers.Add("Authorization", $"Bearer {await GetBearerToken()}");
+                request.Headers.Add("Authorization", $"Bearer {await GetBearerToken(cancellationToken)}");
 
-                var response = await httpClient.SendAsync(request);
+                var response = await httpClient.SendAsync(request, cancellationToken);
                 response.EnsureSuccessStatusCode();
-                return await response.Content.ReadFromJsonAsync<AttendanceResponse>();
+                return await response.Content.ReadFromJsonAsync<AttendanceResponse>(cancellationToken);
             }
-            catch (Exception e)
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
             {
                 logger_.LogError($"{DateTimeOffset.UtcNow} - Could not GET attendance details");
                 logger_.LogError(e.Message.ToString());
@@ -118,7 +132,7 @@ namespace PGBackend.Services
             }
         }
 
-        private async Task<GymListResponse[]?> GetListOfGyms()
+        private async Task<GymListResponse[]?> GetListOfGyms(CancellationToken cancellationToken)
         {
             string url = $"https://capi.puregym.com/api/v2/gyms/";
             HttpClient httpClient = httpClientFactory_.CreateClient();
@@ -126,13 +140,13 @@ namespace PGBackend.Services
             try
             {
                 var request = new HttpRequestMessage(HttpMethod.Get, url);
-                request.Headers.Add("Authorization", $"Bearer {await GetBearerToken()}");
+                request.Headers.Add("Authorization", $"Bearer {await GetBearerToken(cancellationToken)}");
 
-                var response = await httpClient.SendAsync(request);
+                var response = await httpClient.SendAsync(request, cancellationToken);
                 response.EnsureSuccessStatusCode();
-                return await response.Content.ReadFromJsonAsync<GymListResponse[]>();
+                return await response.Content.ReadFromJsonAsync<GymListResponse[]>(cancellationToken);
             }
-            catch (Exception e)
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
             {
                 logger_.LogError($"{DateTimeOffset.UtcNow} - Could not GET list of gyms");
                 logger_.LogError(e.Message.ToString());

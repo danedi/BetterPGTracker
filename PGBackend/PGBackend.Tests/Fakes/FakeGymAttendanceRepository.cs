@@ -29,5 +29,8 @@ namespace PGBackend.Tests.Fakes
 
         public Task<IEnumerable<GymAttendanceEntry>> GetWeeksDataAsync(int gymId, DateOnly weekStart, CancellationToken cancellationToken)
             => Task.FromResult(gymId == gymId_ && weekStart == date_ ? entries_ : []);
+
+        public Task<IEnumerable<GymListResponse>> GetListOfGymsAsync(CancellationToken cancellationToken)
+            => Task.FromResult<IEnumerable<GymListResponse>>([new GymListResponse { Id = gymId_, Name = $"Gym {gymId_}" }]);
     }
 }
