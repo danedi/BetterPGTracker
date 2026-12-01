@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using PGBackend.Controllers;
@@ -12,97 +13,77 @@ namespace PGBackend.Tests.Controllers
     public class GymAttendanceControllerTests
     {
         private const int GymId = 42;
-        private static readonly DateOnly Date = new(2026, 11, 28);
+        private static readonly DateOnly Date = new(2026, 11, 23);
 
-        private static readonly GymAttendanceEntry[] Entries =
-        [
-            new()
-            {
-                GymId = GymId,
-                GymName = "Gym 42",
-                LastRefreshed = new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc),
-                TotalPeopleInGym = 15,
-                TotalPeopleInClasses = 0
-            }
-        ];
+        private static IEnumerable<GymAttendanceEntry> AssertOkWithEntries(IActionResult result)
+        {
+            var ok = Assert.IsType<OkObjectResult>(result);
+            return Assert.IsAssignableFrom<IEnumerable<GymAttendanceEntry>>(ok.Value);
+        }
+
+        // ---- GetDaysData ----
 
         [Fact]
-        public async Task GetDaysData_WithEntries_ReturnsOkWithEntries()
+        public async Task GetDaysData_WithData_ReturnsOkWithRequestedGymAndDay()
         {
-            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, Entries));
+            var controller = new GymAttendanceController(new FakeGymAttendanceRepository());
 
             var result = await controller.GetDaysData(GymId, Date, TestContext.Current.CancellationToken);
 
-            var ok = Assert.IsType<OkObjectResult>(result);
-            Assert.Equal(Entries, Assert.IsAssignableFrom<IEnumerable<GymAttendanceEntry>>(ok.Value));
+            var entry = Assert.Single(AssertOkWithEntries(result));
+            Assert.Equal(GymId, entry.GymId);
+            Assert.Equal(Date, DateOnly.FromDateTime(entry.LastRefreshed));
         }
 
         [Fact]
-        public async Task GetDaysData_WithNoEntries_ReturnsNotFound()
+        public async Task GetDaysData_WithNoData_ReturnsNotFound()
         {
-            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, []));
+            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(hasData: false));
 
             var result = await controller.GetDaysData(GymId, Date, TestContext.Current.CancellationToken);
 
             Assert.IsType<NotFoundResult>(result);
         }
 
-        [Theory]
-        [InlineData(7, 2026, 11, 28)]  // different gym, same date
-        [InlineData(42, 2026, 11, 27)] // same gym, different date
-        public async Task GetDaysData_ForDifferentGymOrDate_ReturnsNotFound(int gymId, int year, int month, int day)
-        {
-            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, Entries));
-
-            var result = await controller.GetDaysData(gymId, new DateOnly(year, month, day), TestContext.Current.CancellationToken);
-
-            Assert.IsType<NotFoundResult>(result);
-        }
+        // ---- GetWeeksData ----
 
         [Fact]
-        public async Task GetWeeksData_WithEntries_ReturnsOkWithEntries()
+        public async Task GetWeeksData_WithData_ReturnsOkWithRequestedGymAndWeek()
         {
-            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, Entries));
+            var controller = new GymAttendanceController(new FakeGymAttendanceRepository());
 
             var result = await controller.GetWeeksData(GymId, Date, TestContext.Current.CancellationToken);
 
-            var ok = Assert.IsType<OkObjectResult>(result);
-            Assert.Equal(Entries, Assert.IsAssignableFrom<IEnumerable<GymAttendanceEntry>>(ok.Value));
+            var entries = AssertOkWithEntries(result).ToList();
+            Assert.All(entries, e => Assert.Equal(GymId, e.GymId));
+            Assert.Equal(
+                Enumerable.Range(0, 7).Select(day => Date.AddDays(day)),
+                entries.Select(e => DateOnly.FromDateTime(e.LastRefreshed)));
         }
 
         [Fact]
-        public async Task GetWeeksData_WithNoEntries_ReturnsNotFound()
+        public async Task GetWeeksData_WithNoData_ReturnsNotFound()
         {
-            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, []));
+            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(hasData: false));
 
             var result = await controller.GetWeeksData(GymId, Date, TestContext.Current.CancellationToken);
 
             Assert.IsType<NotFoundResult>(result);
         }
 
-        [Theory]
-        [InlineData(7, 2026, 11, 28)]  // different gym, same week start
-        [InlineData(42, 2026, 11, 21)] // same gym, different week start
-        public async Task GetWeeksData_ForDifferentGymOrWeekStart_ReturnsNotFound(int gymId, int year, int month, int day)
-        {
-            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, Entries));
-
-            var result = await controller.GetWeeksData(gymId, new DateOnly(year, month, day), TestContext.Current.CancellationToken);
-
-            Assert.IsType<NotFoundResult>(result);
-        }
+        // ---- GetListOfGyms ----
 
         [Fact]
         public async Task GetListOfGyms_ReturnsOkWithGyms()
         {
-            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(GymId, Date, Entries));
+            var controller = new GymAttendanceController(new FakeGymAttendanceRepository());
 
             var result = await controller.GetListOfGyms(TestContext.Current.CancellationToken);
 
             var ok = Assert.IsType<OkObjectResult>(result);
             var gym = Assert.Single(Assert.IsAssignableFrom<IEnumerable<GymListResponse>>(ok.Value));
-            Assert.Equal(GymId, gym.Id);
-            Assert.Equal("Gym 42", gym.Name);
+            Assert.Equal(FakeGymAttendanceRepository.ListedGym.Id, gym.Id);
+            Assert.Equal(FakeGymAttendanceRepository.ListedGym.Name, gym.Name);
         }
     }
 }
