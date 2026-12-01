@@ -1,0 +1,206 @@
+﻿@page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject GymApiClient Api
+
+<PageTitle>BetterPGTracker</PageTitle>
+
+<main class="page">
+    <h1>Gym Attendance</h1>
+
+    @if (loadError_ is not null)
+    {
+        <p class="error">Couldn't reach the PGBackend API: @loadError_</p>
+    }
+    else if (gyms_ is null)
+    {
+        <p class="status">Loading gyms…</p>
+    }
+    else
+    {
+        <div class="filters">
+            <label for="gym-search">Gym</label>
+            @* A text input tied to a datalist: the browser filters the gym names as you type. *@
+            <input id="gym-search" type="search" list="gym-options" placeholder="Search gyms…" autocomplete="off"
+                   @bind="gymSearchText_" @bind:event="oninput" @bind:after="OnGymSearchChangedAsync" />
+            <datalist id="gym-options">
+                @foreach (var gym in gyms_)
+                {
+                    <option value="@gym.Name"></option>
+                }
+            </datalist>
+
+            <div class="view-toggle" role="group" aria-label="Period">
+                <button type="button" aria-pressed="@(view_ == View.Day ? "true" : "false")" @onclick="() => SetViewAsync(View.Day)">Day</button>
+                <button type="button" aria-pressed="@(view_ == View.Week ? "true" : "false")" @onclick="() => SetViewAsync(View.Week)">Week</button>
+            </div>
+
+            <div class="period-nav">
+                <button type="button" class="icon-button" aria-label="Previous @PeriodName" title="Previous @PeriodName"
+                        @onclick="() => MoveAsync(-1)">&#8249;</button>
+                <span class="period-label">@PeriodLabel</span>
+                <button type="button" class="icon-button" aria-label="Next @PeriodName" title="Next @PeriodName"
+                        disabled="@(!CanMoveForward)" @onclick="() => MoveAsync(1)">&#8250;</button>
+
+                @* The calendar button opens the browser's own date picker on the hidden date input beside it.
+                   showPicker() has to run straight from the click (browsers require a user gesture), so it's a
+                   plain onclick attribute that runs in the browser rather than a Blazor @onclick. *@
+                <span class="calendar">
+                    <button type="button" class="icon-button" aria-label="Pick a date" title="Pick a date"
+                            onclick="this.nextElementSibling.showPicker()">
+                        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                            <rect x="1.5" y="2.5" width="13" height="12" rx="2" />
+                            <line x1="1.5" y1="6.5" x2="14.5" y2="6.5" />
+                            <line x1="5" y1="1" x2="5" y2="4" />
+                            <line x1="11" y1="1" x2="11" y2="4" />
+                        </svg>
+                    </button>
+                    <input type="date" tabindex="-1" aria-hidden="true" max="@GymTime.Today.ToString("yyyy-MM-dd")"
+                           @bind="date_" @bind:after="LoadAsync" />
+                </span>
+
+                @* Hidden rather than removed when already on today, so the arrows don't shift under the cursor. *@
+                <button type="button" class="text-button @(date_ == GymTime.Today ? "invisible" : "")" @onclick="GoToTodayAsync">Today</button>
+            </div>
+        </div>
+
+        @if (entriesError_ is not null)
+        {
+            <p class="error">Couldn't load attendance: @entriesError_</p>
+        }
+        else if (loadingEntries_)
+        {
+            <p class="status">Loading attendance…</p>
+        }
+        else if (entries_ is not null)
+        {
+            <AttendanceChart Entries="entries_" Start="PeriodStart" Days="@(view_ == View.Day ? 1 : 7)" />
+        }
+        else
+        {
+            <p class="status">Pick a gym to see its attendance.</p>
+        }
+    }
+</main>
+
+@code {
+    private enum View { Day, Week }
+
+    private IReadOnlyList<Gym>? gyms_;
+    private string gymSearchText_ = "";
+    private int? selectedGymId_;
+    private IReadOnlyList<AttendanceEntry>? entries_;
+    private bool loadingEntries_;
+    private string? loadError_;
+    private string? entriesError_;
+
+    private View view_ = View.Week;
+
+    /// <summary>
+    /// The UK date being looked at. Week view shows the Monday-Sunday week containing it, so
+    /// switching between day and week keeps you in the same place.
+    /// </summary>
+    private DateOnly date_ = GymTime.Today;
+
+    /// <summary>Counts loads, so a slow response that a newer request has overtaken is ignored.</summary>
+    private int loadVersion_;
+
+    private DateOnly PeriodStart => view_ == View.Day ? date_ : StartOfWeek(date_);
+    private int PeriodDays => view_ == View.Day ? 1 : 7;
+    private string PeriodName => view_ == View.Day ? "day" : "week";
+
+    private string PeriodLabel => view_ == View.Day
+        ? date_.ToString("ddd d MMM yyyy")
+        : $"{PeriodStart:d MMM} – {PeriodStart.AddDays(6):d MMM yyyy}";
+
+    /// <summary>There's no data in the future, so stop at the period containing today.</summary>
+    private bool CanMoveForward => PeriodStart.AddDays(PeriodDays) <= GymTime.Today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            gyms_ = await Api.GetGymsAsync();
+        }
+        catch (HttpRequestException e)
+        {
+            loadError_ = e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Selects a gym once the search text exactly matches a gym's name (case-insensitive), which
+    /// happens when one is picked from the suggestions. Any other text clears the selection.
+    /// </summary>
+    private async Task OnGymSearchChangedAsync()
+    {
+        var match = gyms_?.FirstOrDefault(g => string.Equals(g.Name, gymSearchText_.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (match?.Id == selectedGymId_)
+            return;
+
+        selectedGymId_ = match?.Id;
+        await LoadAsync();
+    }
+
+    private async Task SetViewAsync(View view)
+    {
+        if (view_ == view)
+            return;
+
+        view_ = view;
+        await LoadAsync();
+    }
+
+    /// <summary>Steps back (-1) or forward (+1) one day or week, never past today.</summary>
+    private async Task MoveAsync(int direction)
+    {
+        DateOnly moved = date_.AddDays(direction * PeriodDays);
+        date_ = moved > GymTime.Today ? GymTime.Today : moved;
+        await LoadAsync();
+    }
+
+    private async Task GoToTodayAsync()
+    {
+        date_ = GymTime.Today;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        int version = ++loadVersion_;
+        entries_ = null;
+        entriesError_ = null;
+        loadingEntries_ = false;
+
+        if (selectedGymId_ is not int gymId)
+            return;
+
+        loadingEntries_ = true;
+        try
+        {
+            var entries = view_ == View.Day
+                ? await Api.GetDayAsync(gymId, PeriodStart)
+                : await Api.GetWeekAsync(gymId, PeriodStart);
+
+            if (version == loadVersion_)
+                entries_ = entries;
+        }
+        catch (HttpRequestException e) when (version == loadVersion_)
+        {
+            entriesError_ = e.Message;
+        }
+        catch (HttpRequestException)
+        {
+            // A request that a newer one has overtaken; nothing to show.
+        }
+        finally
+        {
+            if (version == loadVersion_)
+                loadingEntries_ = false;
+        }
+    }
+
+    /// <summary>Monday of the week containing <paramref name="date"/>.</summary>
+    private static DateOnly StartOfWeek(DateOnly date)
+        => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+}

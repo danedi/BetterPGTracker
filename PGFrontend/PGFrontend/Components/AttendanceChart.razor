@@ -1,0 +1,323 @@
+﻿@* Line chart of people in the gym across one UK day or week (UK time; the gyms are all in the UK). *@
+
+<figure class="viz-root">
+    <figcaption>
+        <span class="title">People in gym</span>
+        <span class="subtitle">@(Days == 1 ? Start.ToString("dddd d MMM yyyy") : $"Week of {Start:ddd d MMM yyyy}") · UK time</span>
+        @if (underTenBands_.Count > 0)
+        {
+            <span class="key"><span class="key-swatch"></span>Fewer than 10 people (PureGym doesn't report exact counts below 10)</span>
+        }
+    </figcaption>
+
+    @if (points_.Count == 0)
+    {
+        <p class="empty">No attendance readings for this @(Days == 1 ? "day" : "week").</p>
+    }
+    else
+    {
+        <div class="plot">
+            <svg viewBox="0 0 @Width @Height" role="img" tabindex="0"
+                 aria-label="@AriaLabel"
+                 @onmouseleave="() => hovered_ = null"
+                 @onkeydown="OnKeyDown"
+                 @onblur="() => hovered_ = null">
+
+                <defs>
+                    <pattern id="under-ten-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                        <rect class="hatch-bg" width="6" height="6" />
+                        <line class="hatch" x1="0" y1="0" x2="0" y2="6" />
+                    </pattern>
+                </defs>
+
+                @* Gridlines and y-axis labels *@
+                @foreach (int tick in yTicks_)
+                {
+                    double y = Y(tick);
+                    <g>
+                        <line class="grid" x1="@MarginLeft" x2="@(Width - MarginRight)" y1="@F(y)" y2="@F(y)" />
+                        <text class="axis-label" x="@(MarginLeft - 8)" y="@F(y)" text-anchor="end" dominant-baseline="middle">@tick.ToString("N0")</text>
+                    </g>
+                }
+
+                @* Day view: a gridline and label every few hours *@
+                @if (Days == 1)
+                {
+                    @foreach (var (hour, utc) in hourTicks_)
+                    {
+                        double x = X(utc);
+                        <g>
+                            @if (hour > 0)
+                            {
+                                <line class="grid" x1="@F(x)" x2="@F(x)" y1="@MarginTop" y2="@(Height - MarginBottom)" />
+                            }
+                            <text class="axis-label" x="@F(x)" y="@(Height - MarginBottom + 20)" text-anchor="middle">@($"{hour:00}:00")</text>
+                        </g>
+                    }
+                }
+
+                @* Week view: day boundaries and day labels *@
+                @for (int day = 0; Days > 1 && day < Days; day++)
+                {
+                    double x0 = X(dayStartsUtc_[day]);
+                    double xMid = (x0 + X(dayStartsUtc_[day + 1])) / 2;
+                    <g>
+                        @if (day > 0)
+                        {
+                            <line class="grid" x1="@F(x0)" x2="@F(x0)" y1="@MarginTop" y2="@(Height - MarginBottom)" />
+                        }
+                        <text class="axis-label" x="@F(xMid)" y="@(Height - MarginBottom + 20)" text-anchor="middle">@Start.AddDays(day).ToString("ddd d")</text>
+                    </g>
+                }
+
+                <line class="baseline" x1="@MarginLeft" x2="@(Width - MarginRight)" y1="@(Height - MarginBottom)" y2="@(Height - MarginBottom)" />
+
+                @* Readings PureGym reported as fewer than 10 people: a band from 0 to 10 *@
+                @foreach (var (left, right) in underTenBands_)
+                {
+                    <rect class="under-ten" x="@F(left)" y="@F(Y(UnderTenThreshold))" width="@F(Math.Max(right - left, 1))" height="@F(Y(0) - Y(UnderTenThreshold))" />
+                }
+
+                @* Data: one path per run of counted readings, broken at long gaps (so outages aren't bridged) and at under-10 readings *@
+                @foreach (var segment in segments_)
+                {
+                    <path class="area" d="@AreaPath(segment)" />
+                    <path class="line" d="@LinePath(segment)" />
+                }
+
+                @* Selective direct label: the peak *@
+                @if (peak_ is not null)
+                {
+                    double peakX = X(peak_.Utc);
+                    double peakY = Y(peak_.Value!.Value);
+                    string anchor = peakX > Width - 80 ? "end" : peakX < MarginLeft + 80 ? "start" : "middle";
+                    <g>
+                        <circle class="marker" cx="@F(peakX)" cy="@F(peakY)" r="4" />
+                        <text class="peak-label" x="@F(peakX)" y="@F(peakY - 12)" text-anchor="@anchor">Peak @peak_.Value.Value.ToString("N0")</text>
+                    </g>
+                }
+
+                @* Hover: crosshair and marker on the nearest reading *@
+                @if (hovered_ is int h)
+                {
+                    double hx = X(points_[h].Utc);
+                    <line class="crosshair" x1="@F(hx)" x2="@F(hx)" y1="@MarginTop" y2="@(Height - MarginBottom)" />
+                    @if (points_[h].Value is int hv)
+                    {
+                        <circle class="marker" cx="@F(hx)" cy="@F(Y(hv))" r="4" />
+                    }
+                }
+
+                @* Hit targets: one invisible band per reading, spanning halfway to each neighbour *@
+                @for (int i = 0; i < points_.Count; i++)
+                {
+                    int index = i;
+                    <rect class="hit" x="@F(hitLeft_[i])" y="@MarginTop" width="@F(hitRight_[i] - hitLeft_[i])" height="@(Height - MarginTop - MarginBottom)"
+                          @onmouseover="() => hovered_ = index" />
+                }
+            </svg>
+
+            @if (hovered_ is int t)
+            {
+                var point = points_[t];
+                double leftPercent = X(point.Utc) / Width * 100;
+                <div class="tooltip @(leftPercent > 70 ? "flip" : "")" style="left: @F(leftPercent)%">
+                    <strong>@CountText(point.Value, verbose: true)</strong>
+                    <span>@point.Uk.ToString("ddd d MMM, HH:mm")</span>
+                </div>
+            }
+        </div>
+
+        <details class="table-view">
+            <summary>Show data table</summary>
+            <table>
+                <thead>
+                    <tr><th>Time</th><th>People in gym</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var point in points_)
+                    {
+                        <tr><td>@point.Uk.ToString("ddd d MMM, HH:mm")</td><td>@CountText(point.Value, verbose: false)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+    }
+</figure>
+
+@code {
+    /// <summary>
+    /// Readings for the period. A reading with no people count means PureGym reported fewer than 10
+    /// people (it doesn't give exact counts below that); these are drawn as a band from 0 to 10.
+    /// </summary>
+    [Parameter, EditorRequired] public IReadOnlyList<AttendanceEntry> Entries { get; set; } = [];
+
+    /// <summary>First UK day to plot (a Monday for a week).</summary>
+    [Parameter, EditorRequired] public DateOnly Start { get; set; }
+
+    /// <summary>How many days to plot: 1 for a day, 7 for a week.</summary>
+    [Parameter] public int Days { get; set; } = 7;
+
+    private const double Width = 960, Height = 360;
+    private const double MarginLeft = 48, MarginRight = 16, MarginTop = 28, MarginBottom = 32;
+
+    /// <summary>Readings further apart than this are drawn as separate lines (e.g. the scanner was down).</summary>
+    private static readonly TimeSpan MaxGap = TimeSpan.FromHours(1);
+
+    /// <summary>PureGym returns no count when there are fewer than this many people.</summary>
+    private const int UnderTenThreshold = 10;
+
+    /// <summary>
+    /// A reading. <see cref="Utc"/> positions it on the chart (so the 23- and 25-hour days when the
+    /// clocks change are drawn to scale); <see cref="Uk"/> is the UK time shown to the reader.
+    /// </summary>
+    private sealed record Point(DateTime Utc, DateTime Uk, int? Value);
+
+    private List<Point> points_ = [];
+    private List<List<Point>> segments_ = [];
+    private List<(double Left, double Right)> underTenBands_ = [];
+    private Point? peak_;
+    private List<int> yTicks_ = [];
+    private double[] hitLeft_ = [], hitRight_ = [];
+    private DateTime startUtc_, endUtc_;
+
+    /// <summary>Hour gridlines for the day view: (UK hour, UTC instant). Every 3 hours, which avoids the hour the clocks change.</summary>
+    private (int Hour, DateTime Utc)[] hourTicks_ = [];
+
+    /// <summary>The UTC instant each UK day starts, plus the end of the last day (Days + 1 entries).</summary>
+    private DateTime[] dayStartsUtc_ = [];
+    private int yMax_;
+    private int? hovered_;
+
+    protected override void OnParametersSet()
+    {
+        dayStartsUtc_ = Enumerable.Range(0, Days + 1).Select(day => GymTime.StartOfDayUtc(Start.AddDays(day))).ToArray();
+        startUtc_ = dayStartsUtc_[0];
+        endUtc_ = dayStartsUtc_[^1];
+        hourTicks_ = Days == 1
+            ? Enumerable.Range(0, 8).Select(i => (i * 3, GymTime.ToUtc(Start, new TimeOnly(i * 3, 0)))).ToArray()
+            : [];
+
+        points_ = Entries
+            .Select(e =>
+            {
+                DateTime utc = ToUtc(e.LastRefreshed);
+                return new Point(utc, GymTime.ToUk(utc), e.TotalPeopleInGym);
+            })
+            .Where(p => p.Utc >= startUtc_ && p.Utc < endUtc_)
+            .OrderBy(p => p.Utc)
+            .ToList();
+        hovered_ = null;
+
+        segments_ = [];
+        underTenBands_ = [];
+        peak_ = null;
+
+        if (points_.Count == 0)
+            return;
+
+        peak_ = points_.Where(p => p.Value is not null).MaxBy(p => p.Value);
+        (yMax_, yTicks_) = NiceTicks(Math.Max(peak_?.Value ?? 0, UnderTenThreshold));
+
+        for (int i = 0; i < points_.Count; i++)
+        {
+            var point = points_[i];
+            bool continuesPrevious = i > 0 && point.Utc - points_[i - 1].Utc <= MaxGap;
+
+            if (point.Value is null)
+            {
+                // Join each under-10 run to the neighbouring readings (unless there's an outage),
+                // so the band meets the line instead of leaving a sliver of empty chart.
+                if (continuesPrevious && points_[i - 1].Value is null)
+                    underTenBands_[^1] = (underTenBands_[^1].Left, X(point.Utc));
+                else
+                    underTenBands_.Add((continuesPrevious ? X(points_[i - 1].Utc) : X(point.Utc), X(point.Utc)));
+
+                bool nextJoins = i + 1 < points_.Count && points_[i + 1].Utc - point.Utc <= MaxGap;
+                if (nextJoins && points_[i + 1].Value is not null)
+                    underTenBands_[^1] = (underTenBands_[^1].Left, X(points_[i + 1].Utc));
+                continue;
+            }
+
+            bool continuesSegment = continuesPrevious && points_[i - 1].Value is not null;
+            if (!continuesSegment)
+                segments_.Add([]);
+            segments_[^1].Add(point);
+        }
+
+        hitLeft_ = new double[points_.Count];
+        hitRight_ = new double[points_.Count];
+        for (int i = 0; i < points_.Count; i++)
+        {
+            double x = X(points_[i].Utc);
+            hitLeft_[i] = i == 0 ? MarginLeft : (X(points_[i - 1].Utc) + x) / 2;
+            hitRight_[i] = i == points_.Count - 1 ? Width - MarginRight : (x + X(points_[i + 1].Utc)) / 2;
+        }
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (points_.Count == 0)
+            return;
+
+        hovered_ = e.Key switch
+        {
+            "ArrowRight" => Math.Min((hovered_ ?? -1) + 1, points_.Count - 1),
+            "ArrowLeft" => Math.Max((hovered_ ?? points_.Count) - 1, 0),
+            "Home" => 0,
+            "End" => points_.Count - 1,
+            "Escape" => null,
+            _ => hovered_
+        };
+    }
+
+    /// <summary>Normalises a reading's time to UTC. The API stores and returns times in UTC.</summary>
+    private static DateTime ToUtc(DateTime time) => time.Kind switch
+    {
+        DateTimeKind.Utc => time,
+        DateTimeKind.Local => time.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(time, DateTimeKind.Utc)
+    };
+
+    /// <summary>Horizontal position of a UTC instant within the period.</summary>
+    private double X(DateTime utc)
+        => MarginLeft + (utc - startUtc_).TotalMinutes / (endUtc_ - startUtc_).TotalMinutes * (Width - MarginLeft - MarginRight);
+
+    private double Y(int value)
+        => Height - MarginBottom - (double)value / yMax_ * (Height - MarginTop - MarginBottom);
+
+    private string LinePath(List<Point> segment)
+        => string.Join(" ", segment.Select((p, i) => $"{(i == 0 ? "M" : "L")}{F(X(p.Utc))},{F(Y(p.Value!.Value))}"));
+
+    /// <summary>"57 people" / "57", or "Fewer than 10 people" / "&lt;10" for an under-10 reading.</summary>
+    private static string CountText(int? value, bool verbose)
+        => value is int v
+            ? (verbose ? $"{v:N0} people" : v.ToString("N0"))
+            : (verbose ? "Fewer than 10 people" : "<10");
+
+    private string AreaPath(List<Point> segment)
+    {
+        string baseline = F(Height - MarginBottom);
+        return $"{LinePath(segment)} L{F(X(segment[^1].Utc))},{baseline} L{F(X(segment[0].Utc))},{baseline} Z";
+    }
+
+    /// <summary>Picks a round axis maximum and ~4-5 evenly spaced ticks (steps of 1, 2 or 5 x 10^n).</summary>
+    private static (int Max, List<int> Ticks) NiceTicks(int dataMax)
+    {
+        int max = Math.Max(dataMax, 1);
+        double rough = max / 4.0;
+        double magnitude = Math.Pow(10, Math.Floor(Math.Log10(rough)));
+        int step = (int)Math.Max(1, new[] { 1, 2, 5, 10 }.Select(m => m * magnitude).First(s => s >= rough));
+        int niceMax = (int)Math.Ceiling((double)max / step) * step;
+        return (niceMax, Enumerable.Range(0, niceMax / step + 1).Select(i => i * step).ToList());
+    }
+
+    private string AriaLabel => points_.Count == 0
+        ? "No readings"
+        : $"People in gym, {(Days == 1 ? $"{Start:d MMM yyyy}" : $"week of {Start:d MMM yyyy}")}: {points_.Count} readings"
+          + (peak_ is null ? ", all fewer than 10 people" : $", peak {peak_.Value} at {peak_.Uk:ddd HH:mm}")
+          + ". Use arrow keys to step through readings.";
+
+    /// <summary>Formats a coordinate with a dot decimal separator whatever the server culture.</summary>
+    private static string F(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}

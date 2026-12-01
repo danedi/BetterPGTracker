@@ -1,0 +1,161 @@
+.page {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 24px 16px;
+}
+
+h1 {
+    font-size: 1.5rem;
+    margin: 0 0 16px;
+}
+
+.filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.filters input {
+    min-width: 280px;
+    padding: 6px 8px;
+    font: inherit;
+}
+
+.status {
+    color: #52514e;
+}
+
+.error {
+    color: #b32121;
+}
+
+@media (prefers-color-scheme: dark) {
+    .status {
+        color: #c3c2b7;
+    }
+
+    .error {
+        color: #e66767;
+    }
+}
+
+.filters {
+    flex-wrap: wrap;
+    row-gap: 12px;
+}
+
+.filters button {
+    font: inherit;
+    cursor: pointer;
+}
+
+.view-toggle {
+    display: inline-flex;
+    margin-left: 8px;
+}
+
+.view-toggle button {
+    padding: 6px 12px;
+    border: 1px solid #c3c2b7;
+    background: transparent;
+    color: inherit;
+}
+
+.view-toggle button:first-child {
+    border-radius: 6px 0 0 6px;
+}
+
+.view-toggle button:last-child {
+    border-radius: 0 6px 6px 0;
+    border-left: none;
+}
+
+.view-toggle button[aria-pressed="true"] {
+    background: #2a78d6;
+    border-color: #2a78d6;
+    color: #fff;
+}
+
+.period-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.period-label {
+    min-width: 12em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.icon-button {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #c3c2b7;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.icon-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.icon-button svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+/* The date input is invisible and sits under the calendar button, so the browser opens its picker there. */
+.calendar {
+    position: relative;
+    display: inline-flex;
+}
+
+.calendar input[type="date"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.text-button {
+    padding: 6px 8px;
+    border: none;
+    background: transparent;
+    color: #2a78d6;
+}
+
+.text-button.invisible {
+    visibility: hidden;
+}
+
+@media (prefers-color-scheme: dark) {
+    .view-toggle button,
+    .icon-button {
+        border-color: #4a4a46;
+    }
+
+    .view-toggle button[aria-pressed="true"] {
+        background: #3987e5;
+        border-color: #3987e5;
+    }
+
+    .text-button {
+        color: #3987e5;
+    }
+}
