@@ -120,6 +120,65 @@ namespace PGBackend.Tests.Repositories
             Assert.All(entries, e => Assert.Equal(GymAId, e.GymId));
         }
 
+        // ---- UK time boundaries ----
+        // Readings are stored in UTC, but days and weeks are UK calendar days. The tests above use
+        // November, when UK time is UTC; these cover British Summer Time (UTC+1) and a clock change.
+
+        [Fact]
+        public async Task GetDaysData_DuringSummerTime_UsesUkMidnight()
+        {
+            // Mon 6 Jul 2026 in the UK runs from 23:00 UTC on Sun 5 Jul to 23:00 UTC on Mon 6 Jul.
+            await Seed(
+                Entry(GymAId, new DateTime(2026, 7, 5, 22, 59, 59)), // 23:59:59 BST Sunday
+                Entry(GymAId, new DateTime(2026, 7, 5, 23, 0, 0)),   // 00:00 BST Monday
+                Entry(GymAId, new DateTime(2026, 7, 6, 22, 59, 59)), // 23:59:59 BST Monday
+                Entry(GymAId, new DateTime(2026, 7, 6, 23, 0, 0))    // 00:00 BST Tuesday
+            );
+
+            var entries = await repository_.GetDaysDataAsync(GymAId, new DateOnly(2026, 7, 6), TestContext.Current.CancellationToken);
+
+            Assert.Equal(
+                [new DateTime(2026, 7, 5, 23, 0, 0), new DateTime(2026, 7, 6, 22, 59, 59)],
+                Times(entries));
+        }
+
+        [Fact]
+        public async Task GetWeeksData_DuringSummerTime_UsesUkMidnight()
+        {
+            // The UK week of Mon 6 Jul 2026 runs from 23:00 UTC on Sun 5 Jul to 23:00 UTC on Sun 12 Jul.
+            await Seed(
+                Entry(GymAId, new DateTime(2026, 7, 5, 22, 59, 59)),  // 23:59:59 BST, Sunday before
+                Entry(GymAId, new DateTime(2026, 7, 5, 23, 0, 0)),    // 00:00 BST, first Monday
+                Entry(GymAId, new DateTime(2026, 7, 12, 22, 59, 59)), // 23:59:59 BST, last Sunday
+                Entry(GymAId, new DateTime(2026, 7, 12, 23, 0, 0))    // 00:00 BST, next Monday
+            );
+
+            var entries = await repository_.GetWeeksDataAsync(GymAId, new DateOnly(2026, 7, 6), TestContext.Current.CancellationToken);
+
+            Assert.Equal(
+                [new DateTime(2026, 7, 5, 23, 0, 0), new DateTime(2026, 7, 12, 22, 59, 59)],
+                Times(entries));
+        }
+
+        [Fact]
+        public async Task GetWeeksData_WeekWhenClocksGoBack_IncludesWholeLastSunday()
+        {
+            // Clocks go back at 02:00 BST on Sun 25 Oct 2026, so the UK week of Mon 19 Oct starts at
+            // 23:00 UTC on Sun 18 Oct (BST) but ends at 00:00 UTC on Mon 26 Oct (GMT): 169 hours.
+            await Seed(
+                Entry(GymAId, new DateTime(2026, 10, 18, 22, 59, 59)), // 23:59:59 BST, Sunday before
+                Entry(GymAId, new DateTime(2026, 10, 18, 23, 0, 0)),   // 00:00 BST, first Monday
+                Entry(GymAId, new DateTime(2026, 10, 25, 23, 30, 0)),  // 23:30 GMT, last Sunday
+                Entry(GymAId, new DateTime(2026, 10, 26, 0, 0, 0))     // 00:00 GMT, next Monday
+            );
+
+            var entries = await repository_.GetWeeksDataAsync(GymAId, new DateOnly(2026, 10, 19), TestContext.Current.CancellationToken);
+
+            Assert.Equal(
+                [new DateTime(2026, 10, 18, 23, 0, 0), new DateTime(2026, 10, 25, 23, 30, 0)],
+                Times(entries));
+        }
+
         // ---- GetListOfGymsAsync ----
 
         [Fact]

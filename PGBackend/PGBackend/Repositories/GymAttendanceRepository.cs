@@ -12,16 +12,21 @@ namespace PGBackend.Repositories
             dbContextFactory_ = dbContextFactory;
         }
 
-        public async Task<IEnumerable<GymAttendanceEntry>> GetDaysDataAsync(int gymId, DateOnly date, CancellationToken cancellationToken)
-        {
-            using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);
-            return await dbContext.GymAttendanceEntries.Where(g => g.GymId == gymId && DateOnly.FromDateTime(g.LastRefreshed) == date).ToListAsync(cancellationToken);
-        }
+        /// <summary>Readings for the UK calendar day <paramref name="date"/>.</summary>
+        public Task<IEnumerable<GymAttendanceEntry>> GetDaysDataAsync(int gymId, DateOnly date, CancellationToken cancellationToken)
+            => GetBetweenAsync(gymId, GymTime.StartOfDayUtc(date), GymTime.StartOfDayUtc(date.AddDays(1)), cancellationToken);
 
-        public async Task<IEnumerable<GymAttendanceEntry>> GetWeeksDataAsync(int gymId, DateOnly weekStart, CancellationToken cancellationToken)
+        /// <summary>Readings for the 7 UK calendar days starting at <paramref name="weekStart"/>.</summary>
+        public Task<IEnumerable<GymAttendanceEntry>> GetWeeksDataAsync(int gymId, DateOnly weekStart, CancellationToken cancellationToken)
+            => GetBetweenAsync(gymId, GymTime.StartOfDayUtc(weekStart), GymTime.StartOfDayUtc(weekStart.AddDays(7)), cancellationToken);
+
+        /// <summary>Readings from <paramref name="startUtc"/> (inclusive) to <paramref name="endUtc"/> (exclusive).</summary>
+        private async Task<IEnumerable<GymAttendanceEntry>> GetBetweenAsync(int gymId, DateTime startUtc, DateTime endUtc, CancellationToken cancellationToken)
         {
             using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);
-            return await dbContext.GymAttendanceEntries.Where(g => g.GymId == gymId && DateOnly.FromDateTime(g.LastRefreshed) >= weekStart && DateOnly.FromDateTime(g.LastRefreshed) < weekStart.AddDays(7)).ToListAsync(cancellationToken);
+            return await dbContext.GymAttendanceEntries
+                .Where(g => g.GymId == gymId && g.LastRefreshed >= startUtc && g.LastRefreshed < endUtc)
+                .ToListAsync(cancellationToken);
         }
 
         public async Task<IEnumerable<GymListResponse>> GetListOfGymsAsync(CancellationToken cancellationToken)
