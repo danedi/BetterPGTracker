@@ -1,6 +1,6 @@
 # BetterPGTracker
 
-A project to better display PureGym attendance data.
+A project to better display PureGym attendance data. Developed as a personal project for learning purposes, provided as-is with no affiliation to PureGym. The project relies on the undocumented PureGym API which should be polled at your own risk.
 
 ## Motivation
 The data offered in the PureGym app is limited to a narrow window of hours and offers little detail and granularity.
