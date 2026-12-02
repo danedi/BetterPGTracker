@@ -1,4 +1,3 @@
-using System.Net;
 using PGFrontend.Models;
 
 namespace PGFrontend.Services
@@ -20,14 +19,14 @@ namespace PGFrontend.Services
 
         /// <summary>
         /// Gets the readings for the UK day <paramref name="date"/>.
-        /// Returns an empty list when the API has no data for that day (it responds 404).
+        /// Returns an empty list when the gym has no readings that day.
         /// </summary>
         public Task<IReadOnlyList<AttendanceEntry>> GetDayAsync(int gymId, DateOnly date, CancellationToken cancellationToken = default)
             => GetEntriesAsync($"api/gyms/{gymId}/day?date={date:yyyy-MM-dd}", cancellationToken);
 
         /// <summary>
         /// Gets the readings for the 7 UK days starting at <paramref name="weekStart"/>.
-        /// Returns an empty list when the API has no data for that week (it responds 404).
+        /// Returns an empty list when the gym has no readings that week.
         /// </summary>
         public Task<IReadOnlyList<AttendanceEntry>> GetWeekAsync(int gymId, DateOnly weekStart, CancellationToken cancellationToken = default)
             => GetEntriesAsync($"api/gyms/{gymId}/week?weekStart={weekStart:yyyy-MM-dd}", cancellationToken);
@@ -36,9 +35,7 @@ namespace PGFrontend.Services
         {
             using var response = await httpClient_.GetAsync(url, cancellationToken);
 
-            if (response.StatusCode == HttpStatusCode.NotFound)
-                return [];
-
+            // An empty period is a 200 with an empty list; a 404 means an unknown gym, which is an error here.
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<List<AttendanceEntry>>(cancellationToken) ?? [];
         }

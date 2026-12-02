@@ -20,7 +20,7 @@ namespace PGBackend.Tests.Fakes
 
         private readonly bool hasData_;
 
-        /// <param name="hasData">When false, the day and week queries return no entries.</param>
+        /// <param name="hasData">When false, the day and week queries return no entries (the gym still exists).</param>
         public FakeGymAttendanceRepository(bool hasData = true)
         {
             hasData_ = hasData;
@@ -36,6 +36,10 @@ namespace PGBackend.Tests.Fakes
 
         public Task<IEnumerable<GymListResponse>> GetListOfGymsAsync(CancellationToken cancellationToken)
             => Task.FromResult<IEnumerable<GymListResponse>>([ListedGym]);
+
+        /// <summary>The only gym that exists is <see cref="ListedGym"/>, matching the gym list.</summary>
+        public Task<bool> GymExistsAsync(int gymId, CancellationToken cancellationToken)
+            => Task.FromResult(gymId == ListedGym.Id);
 
         private static GymAttendanceEntry Entry(int gymId, DateOnly date) => new()
         {

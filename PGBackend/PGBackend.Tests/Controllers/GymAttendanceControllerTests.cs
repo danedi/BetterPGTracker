@@ -12,7 +12,8 @@ namespace PGBackend.Tests.Controllers
 {
     public class GymAttendanceControllerTests
     {
-        private const int GymId = 42;
+        private const int GymId = 42;          // the gym the fake knows about
+        private const int UnknownGymId = 99;
         private static readonly DateOnly Date = new(2026, 11, 23);
 
         private static IEnumerable<GymAttendanceEntry> AssertOkWithEntries(IActionResult result)
@@ -36,11 +37,21 @@ namespace PGBackend.Tests.Controllers
         }
 
         [Fact]
-        public async Task GetDaysData_WithNoData_ReturnsNotFound()
+        public async Task GetDaysData_KnownGymWithNoData_ReturnsOkWithEmptyList()
         {
             var controller = new GymAttendanceController(new FakeGymAttendanceRepository(hasData: false));
 
             var result = await controller.GetDaysData(GymId, Date, TestContext.Current.CancellationToken);
+
+            Assert.Empty(AssertOkWithEntries(result));
+        }
+
+        [Fact]
+        public async Task GetDaysData_UnknownGym_ReturnsNotFound()
+        {
+            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(hasData: false));
+
+            var result = await controller.GetDaysData(UnknownGymId, Date, TestContext.Current.CancellationToken);
 
             Assert.IsType<NotFoundResult>(result);
         }
@@ -62,11 +73,21 @@ namespace PGBackend.Tests.Controllers
         }
 
         [Fact]
-        public async Task GetWeeksData_WithNoData_ReturnsNotFound()
+        public async Task GetWeeksData_KnownGymWithNoData_ReturnsOkWithEmptyList()
         {
             var controller = new GymAttendanceController(new FakeGymAttendanceRepository(hasData: false));
 
             var result = await controller.GetWeeksData(GymId, Date, TestContext.Current.CancellationToken);
+
+            Assert.Empty(AssertOkWithEntries(result));
+        }
+
+        [Fact]
+        public async Task GetWeeksData_UnknownGym_ReturnsNotFound()
+        {
+            var controller = new GymAttendanceController(new FakeGymAttendanceRepository(hasData: false));
+
+            var result = await controller.GetWeeksData(UnknownGymId, Date, TestContext.Current.CancellationToken);
 
             Assert.IsType<NotFoundResult>(result);
         }

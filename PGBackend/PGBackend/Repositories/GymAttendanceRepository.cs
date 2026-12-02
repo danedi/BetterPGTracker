@@ -29,6 +29,12 @@ namespace PGBackend.Repositories
                 .ToListAsync(cancellationToken);
         }
 
+        public async Task<bool> GymExistsAsync(int gymId, CancellationToken cancellationToken)
+        {
+            using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);
+            return await dbContext.GymAttendanceEntries.AnyAsync(g => g.GymId == gymId, cancellationToken);
+        }
+
         public async Task<IEnumerable<GymListResponse>> GetListOfGymsAsync(CancellationToken cancellationToken)
         {
             using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);

@@ -179,6 +179,17 @@ namespace PGBackend.Tests.Repositories
                 Times(entries));
         }
 
+        // ---- GymExistsAsync ----
+
+        [Fact]
+        public async Task GymExists_OnlyForGymsWithReadings()
+        {
+            await Seed(Entry(GymAId, new DateTime(2026, 11, 28, 9, 0, 0)));
+
+            Assert.True(await repository_.GymExistsAsync(GymAId, TestContext.Current.CancellationToken));
+            Assert.False(await repository_.GymExistsAsync(GymBId, TestContext.Current.CancellationToken));
+        }
+
         // ---- GetListOfGymsAsync ----
 
         [Fact]
