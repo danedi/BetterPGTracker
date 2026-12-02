@@ -8,7 +8,7 @@ Seeking to address this, the BetterPGTracker project polls the (undocumented) Pu
 
 ## Mechanism & Technology
 
-The mechanism is straightforward. A .NET background service periodically: grabs an auth token, fetches the current list of online gyms, and iterates through the list of gyms to obtain and store each gym's attendance data in a Postgres instance.
-A simple Blazor app is then used to graph the data, offering a weekly overview and a per-day view.
+The mechanism is straightforward. A .NET background service periodically: grabs an auth token, fetches the current list of online gyms, and iterates through the list of gyms to obtain and store each gym's attendance data in a Postgres instance. This stored data is then exposed using an ASP.NET API.
+A simple Blazor app utilises the API to graph the data, offering a weekly overview and a per-day view.
 
 ![Screenshot of Blazor app with fake data](docs/screenshot.png)
