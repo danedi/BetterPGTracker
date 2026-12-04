@@ -42,7 +42,6 @@ namespace PGBackend.Services
             while (!cancellationToken.IsCancellationRequested)
             {
                 await Task.Delay(10000, cancellationToken);
-                using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);
 
                 // NTD : Need to consider the case where the list of gyms is empty, and thus need to wait until we can get a valid list of gyms from the API.
                 while (DateTime.UtcNow > nextListScanDue_ || listOfGyms is null)
@@ -67,15 +66,31 @@ namespace PGBackend.Services
                         TotalPeopleInGym = attendanceResponse.TotalPeopleInGym
                     };
 
-                    dbContext.GymAttendanceEntries.Add(entry);
-                    
                     logger_.LogInformation($"Current attendance for {gym.Name}: {attendanceResponse.TotalPeopleInGym}");
-                    
+
+                    await SaveEntry(entry, cancellationToken);
+
                     // Wait to avoid hitting API rate limits
                     await Task.Delay(1000, cancellationToken);
                 }
+            }
+        }
 
+        /// <summary>
+        /// Saves one reading. A failure is logged and that reading is dropped, so scanning carries on.
+        /// </summary>
+        private async Task SaveEntry(GymAttendanceEntry entry, CancellationToken cancellationToken)
+        {
+            try
+            {
+                // A new context each time, so a reading that failed isn't retried along with the next one.
+                using var dbContext = await dbContextFactory_.CreateDbContextAsync(cancellationToken);
+                dbContext.GymAttendanceEntries.Add(entry);
                 await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger_.LogError(e, "Could not save attendance for {GymName} (id {GymId})", entry.GymName, entry.GymId);
             }
         }
 
